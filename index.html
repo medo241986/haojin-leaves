@@ -1106,10 +1106,14 @@ function onStartChange() {
   updReqSummary();
 }
 function onEndChange() { G('rqe').dataset.auto = '0'; updReqSummary(); }
+function annZero(emp) { return !!emp && ((emp.ann || 0) - (emp.used || 0)) <= 0; }
+var ANN0_MSG = 'رصيدك من الإجازة السنوية صفر، لا يمكن تقديم طلب إجازة سنوية أو طبية. تواصل مع الموارد البشرية.';
+function annBlock(emp, t) { return annZero(emp) && (dedOf(t) === 'annual' || dedOf(t) === 'medical'); }
 function updReqSummary() {
   var box = G('rq-sum'); if (!box) return;
   var lt = document.querySelector('#et-req .chip.sel');
   if (!lt) { box.innerHTML = '<div class="sm">اختر نوع الإجازة ثم حدد التاريخ لعرض ملخص الطلب</div>'; return; }
+  if (annBlock(eById(ceid), lt.dataset.t)) { box.innerHTML = '<div class="rq-warn">⛔ ' + ANN0_MSG + '</div>'; return; }
   var t = typeObj(lt.dataset.t) || {}; var s = G('rqs').value, e = G('rqe').value;
   if (s && !e && t.dd > 0) e = addDays(s, t.dd - 1);
   var days = (s && e) ? dbt(s, e) : 0; var emp = eById(ceid) || {};
@@ -1303,6 +1307,7 @@ function subReq() {
   // Step 1: check leave type chip selection
   var lt = document.querySelector('#et-req .chip.sel');
   if (!lt) { alert('اختر نوع الإجازة أولاً'); return; }
+  if (annBlock(eById(ceid), lt.dataset.t)) { alert(ANN0_MSG); return; }
 
   // Step 2: check dates
   var s = G('rqs').value, e = G('rqe').value;
@@ -3755,6 +3760,25 @@ function conflicts(pool) {
   });
   return out;
 }
+function cfActs(r) {
+  var ro = role(), ok = (ro === 'hr' && r.st === 'hr_pending') || (ro === 'mgr' && r.st === 'manager_pending' && (empById(r.eid) || {}).mgrId === window._mgrEmpId);
+  if (!ok) return '<div class="sm" style="margin-top:6px">' + (r.st === 'manager_pending' ? '⏳ بانتظار المدير' : '⏳ بانتظار الموارد البشرية') + '</div>';
+  return '<div class="acts"><button class="btn btn-success btn-sm" onclick="XTX.cfOk(' + r.id + ')">✅ موافقة</button><button class="btn btn-danger btn-sm" onclick="XTX.cfNo(' + r.id + ')">❌ رفض</button></div>';
+}
+XTX.cfOk = function (id) {
+  var ro = role(), r = (window.reqs || []).find(function (x) { return x.id === id; }); if (!r) return;
+  if (!confirm('تأكيد الموافقة على الطلب رغم التداخل مع الزملاء؟')) return;
+  if (ro === 'hr') { if (typeof window.approveHR === 'function' && window.approveHR(id, true)) toast('✅ تمت الموافقة'); }
+  else if (ro === 'mgr') { window.approveMgr(id); }
+  openXT(ro, 'cal');
+};
+XTX.cfNo = function (id) {
+  var ro = role(), r = (window.reqs || []).find(function (x) { return x.id === id; }); if (!r) return;
+  var n = prompt('سبب الرفض (اختياري)'); if (n === null) return;
+  if (ro === 'hr') { if (window.rejectHR(id, true, n)) toast('تم الرفض'); }
+  else if (ro === 'mgr') { var h = document.getElementById('m-note'); if (!h) { h = document.createElement('input'); h.type = 'hidden'; h.id = 'm-note'; document.body.appendChild(h); } h.value = n; window.rejectMgr(id); h.value = ''; }
+  openXT(ro, 'cal');
+};
 V['*_cal'] = function () {
   var pool = scope().filter(function (x) { return !S.cdept || x.dept === S.cdept; }), ro = role();
   if (!S.cm) S.cm = today().slice(0, 7); var y = +S.cm.slice(0, 4), m = +S.cm.slice(5, 7), first = new Date(Date.UTC(y, m - 1, 1)), dim = new Date(Date.UTC(y, m, 0)).getUTCDate(), off = (first.getUTCDay() + 1) % 7;
@@ -3767,7 +3791,7 @@ V['*_cal'] = function () {
       return c; })() + '</div><div class="sm" style="margin-top:8px">اضغط يوماً لعرض الأسماء' + (db.cfg.maxSame > 0 ? ' • الأحمر: ' + db.cfg.maxSame + ' من نفس القسم أو أكثر في إجازة' : '') + '</div>');
   if (S.cd) { var l = onDay(S.cd, pool); h += card('<b>' + fmt(S.cd) + '</b>' + (l.length ? l.map(function (x) { return '<div class="row"><span>' + (x.k === 'trip' ? '🚗 ' : '🏖️ ') + esc(x.e.name) + ' <span class="sm">(' + esc(x.e.dept || '') + ')</span></span><span class="sm">' + esc(x.t) + (x.pend ? ' • قيد الاعتماد' : '') + '</span></div>'; }).join('') : '<div class="empty">لا أحد في إجازة</div>')); }
   var cf = conflicts(pool);
-  if (cf.length) h += '<h3>⚠️ طلبات معلّقة تتداخل مع زملاء من نفس القسم</h3>' + cf.map(function (x) { return '<div class="xt-warn' + (x.hot ? ' xt-red' : '') + '"><b>' + esc(x.e.name) + '</b> — ' + esc(tl(x.r.type)) + ' من ' + fmt(x.r.s) + ' إلى ' + fmt(x.r.e) + '<div class="sm">يتداخل مع ' + x.n + ': ' + x.names.map(esc).join('، ') + (x.hot ? ' — تجاوز الحد المسموح للقسم' : '') + '</div></div>'; }).join('');
+  if (cf.length) h += '<h3>⚠️ طلبات معلّقة تتداخل مع زملاء من نفس القسم</h3>' + cf.map(function (x) { return '<div class="xt-warn' + (x.hot ? ' xt-red' : '') + '"><b>' + esc(x.e.name) + '</b> — ' + esc(tl(x.r.type)) + ' من ' + fmt(x.r.s) + ' إلى ' + fmt(x.r.e) + '<div class="sm">يتداخل مع ' + x.n + ': ' + x.names.map(esc).join('، ') + (x.hot ? ' — تجاوز الحد المسموح للقسم' : '') + '</div>' + cfActs(x.r) + '</div>'; }).join('');
   return h;
 };
 XTX.mon = function (d) { var y = +S.cm.slice(0, 4), m = +S.cm.slice(5, 7) - 1 + d; var x = new Date(Date.UTC(y, m, 1)); S.cm = x.toISOString().slice(0, 7); S.cd = ''; render(); };

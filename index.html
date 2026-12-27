@@ -598,6 +598,10 @@ function fmtDate(d) {
   if (!d) return '-';
   return new Date(d).toLocaleDateString('ar-EG', {year:'numeric', month:'short', day:'numeric'});
 }
+function fmtDT(d) {
+  if (!d) return '-'; var x = new Date(d); if (isNaN(x)) return fmtDate(d);
+  return x.toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' }) + ' ' + x.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+}
 function showPage(id) {
   ['pg-login','pg-emp','pg-mgr','pg-hr','pg-gm'].forEach(function(p) {
     var el = G(p);
@@ -656,6 +660,7 @@ function reqCard(r, actions, extra) {
   var e = eById(r.eid) || {name:'—'};
   return '<div class="card"><div class="row"><b>' + (extra || '') + esc(e.name) + '</b><span class="badge" style="background:' + stColor(r.st) + '22;color:' + stColor(r.st) + '">' + stLbl(r.st) + '</span></div>' +
     '<div class="sm">' + typeLbl(r.type) + ' • ' + fmtDate(r.s) + ' ← ' + fmtDate(r.e) + ' • ' + r.days + ' يوم' + (r.ded ? ' • خصم ' + r.ded : '') + '</div>' +
+    '<div class="sm">🕒 قُدّم: ' + fmtDT(r.sub) + '</div>' +
     (r.rsn ? '<div class="sm">السبب: ' + esc(r.rsn) + '</div>' : '') +
     (r.acting ? '<div class="sm">البديل: ' + esc(r.acting) + '</div>' : '') +
     (r.mnote ? '<div class="sm">ملاحظة: ' + esc(r.mnote) + '</div>' : '') +
@@ -676,10 +681,10 @@ function matchFilter(r, f) {
 }
 function reqTable(list) {
   if (!list.length) return '<div class="empty">لا توجد طلبات</div>';
-  return '<div class="tbl-wrap"><table><tr><th>الموظف</th><th>النوع</th><th>من</th><th>إلى</th><th>الأيام</th><th>الحالة</th><th></th></tr>' +
+  return '<div class="tbl-wrap"><table><tr><th>الموظف</th><th>النوع</th><th>من</th><th>إلى</th><th>الأيام</th><th>تاريخ ووقت التقديم</th><th>الحالة</th><th></th></tr>' +
     list.map(function(r) {
       var e = eById(r.eid) || {name:'—'};
-      return '<tr><td>' + esc(e.name) + '</td><td>' + typeLbl(r.type) + '</td><td>' + fmtDate(r.s) + '</td><td>' + fmtDate(r.e) + '</td><td>' + r.days + '</td><td><span class="badge" style="background:' + stColor(r.st) + '22;color:' + stColor(r.st) + '">' + stLbl(r.st) + '</span></td><td>' + actBtns(r) + '</td></tr>';
+      return '<tr><td>' + esc(e.name) + '</td><td>' + typeLbl(r.type) + '</td><td>' + fmtDate(r.s) + '</td><td>' + fmtDate(r.e) + '</td><td>' + r.days + '</td><td style="white-space:nowrap">' + fmtDT(r.sub) + '</td><td><span class="badge" style="background:' + stColor(r.st) + '22;color:' + stColor(r.st) + '">' + stLbl(r.st) + '</span></td><td>' + actBtns(r) + '</td></tr>';
     }).join('') + '</table></div>';
 }
 function myTeamIds() {
@@ -1102,7 +1107,7 @@ function selChip(el) {
 function onStartChange() {
   var lt = document.querySelector('#et-req .chip.sel'); var t = lt ? typeObj(lt.dataset.t) : null;
   var s = G('rqs').value, re = G('rqe');
-  if (s && t && t.dd > 0 && (!re.value || re.dataset.auto === '1')) { re.value = addDays(s, t.dd - 1); re.dataset.auto = '1'; }
+  if (s && (!re.value || re.dataset.auto === '1' || re.value < s)) { re.value = (t && t.dd > 0) ? addDays(s, t.dd - 1) : s; re.dataset.auto = '1'; }
   updReqSummary();
 }
 function onEndChange() { G('rqe').dataset.auto = '0'; updReqSummary(); }
@@ -1242,7 +1247,7 @@ function leaveDoc(id, mode) {
     '<div class="sec"><h3>بيانات الموظف</h3><div class="grid">' + F('اسم الموظف', e.name) + F('رقم الموظف', e.no) + F('المسمى الوظيفي', e.title) + F('القسم', e.dept) + F('المدير المباشر', m ? m.name : '—', true) + '</div></div>' +
     '<div class="sec"><h3>تفاصيل الإجازة</h3><div><span class="type">' + esc(typeLbl(r.type)) + '</span></div>' +
     '<div class="period"><div class="pd"><span>من تاريخ</span><b>' + fmtDate(r.s) + '</b></div><div class="ar">←</div><div class="pd"><span>إلى تاريخ</span><b>' + fmtDate(r.e) + '</b></div><div class="days"><b>' + r.days + '</b><span>يوم</span></div></div>' +
-    '<div class="grid">' + F('السبب', r.rsn, true) + F('الموظف البديل', r.acting) + F('ملاحظة المدير', r.mnote) + extra + F('تاريخ التقديم', fmtDate(r.sub)) + F('تاريخ الاعتماد', fmtDate(r.mdt)) + '</div></div>' +
+    '<div class="grid">' + F('السبب', r.rsn, true) + F('الموظف البديل', r.acting) + F('ملاحظة المدير', r.mnote) + extra + F('تاريخ ووقت التقديم', fmtDT(r.sub)) + F('تاريخ الاعتماد', fmtDate(r.mdt)) + '</div></div>' +
     '<div class="sigs"><div class="sg"><b>الموظف</b><small>' + esc(e.name || '') + '</small></div><div class="sg"><b>المدير المباشر</b><small>' + esc(m ? m.name : '') + '</small></div><div class="sg"><b>مدير الموارد البشرية</b><small>' + window.HR_NAME + '</small></div><div class="sg"><b>الحفظ</b><small></small></div></div>' +
     '<div class="ft"><span>تم إصدار هذا النموذج من نظام إجازات هاوجين مصر</span><span>تاريخ الطباعة: ' + fmtDate(new Date().toISOString()) + '</span></div></div></body></html>';
   w.document.open(); w.document.write(html); w.document.close();
